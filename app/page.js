@@ -272,10 +272,15 @@ export default function HomePage() {
   }, [enrichedList]);
 
   const historyStats = useMemo(() => {
-    if (Array.isArray(gecmisData) && gecmisData.length > 0) {
-      return gecmisData;
+    const base = Array.isArray(gecmisData) ? [...gecmisData] : [];
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const idx = base.findIndex((item) => item.tarih === todayStr);
+    if (idx >= 0) {
+      base[idx] = { tarih: todayStr, sayi: enrichedList.length };
+    } else {
+      base.push({ tarih: todayStr, sayi: enrichedList.length });
     }
-    return [{ tarih: "Bugün", sayi: enrichedList.length }];
+    return base;
   }, [enrichedList.length]);
 
   return (
