@@ -1,0 +1,31 @@
+name: Günlük Nöbetçi Eczane Verisi Çekimi
+
+on:
+  schedule:
+    - cron: '5 6 * * *'
+  workflow_dispatch: 
+
+permissions:
+  contents: write
+
+jobs:
+  fetch-and-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu Klonla
+        uses: actions/checkout@v4
+
+      - name: Python Kurulumu
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Veriyi Çek
+        run: python scripts/fetch_data.py
+
+      - name: Değişiklikleri Kaydet (Commit & Push)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Veri güncellendi: $(date +'%Y-%m-%d %H:%M')" && git push)
