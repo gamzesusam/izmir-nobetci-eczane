@@ -132,8 +132,14 @@ h2 {
 }
 
 .btn-primary {
-  background-color: var(--navy-dark);
+  background-color: var(--accent-green);
   color: var(--white);
+  border: 2px solid #064E3B;
+  box-shadow: 0 4px 10px rgba(15, 118, 110, 0.25);
+}
+
+.btn-primary:hover {
+  background-color: #115E59;
 }
 
 .btn-primary:hover {
