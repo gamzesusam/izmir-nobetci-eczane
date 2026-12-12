@@ -73,11 +73,11 @@ export default function HomePage() {
   const [lastUpdated, setLastUpdated] = useState(
     guncelData?.son_guncelleme || "Son Kayıtlı Veri"
   );
-  const [sourceUrl, setSourceUrl] = useState(
+  const [sourceUrl] = useState(
     guncelData?.kaynak || "https://openapi.izmir.bel.tr/api/ibb/nobetcieczaneler"
   );
   const [apiError, setApiError] = useState(guncelData?.eczaneler?.length === 0);
-  const [loading, setLoading] = useState(true);
+  const [mapReady, setMapReady] = useState(false);
 
   const [userCoords, setUserCoords] = useState(null);
   const [locationMsg, setLocationMsg] = useState(
@@ -93,6 +93,10 @@ export default function HomePage() {
   const markersLayerRef = useRef(null);
 
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setMapReady(true);
+    }, 800);
+
     let active = true;
     async function checkLiveApi() {
       try {
@@ -111,13 +115,13 @@ export default function HomePage() {
         }
       } catch {
         if (active) setApiError(true);
-      } finally {
-        if (active) setLoading(false);
       }
     }
     checkLiveApi();
+
     return () => {
       active = false;
+      clearTimeout(timer);
     };
   }, []);
 
@@ -162,20 +166,11 @@ export default function HomePage() {
   }, [enrichedList, sortMode, userCoords]);
 
   useEffect(() => {
-    if (loading || !mapContainerRef.current) return;
+    if (!mapReady || !mapContainerRef.current) return;
     let cancelled = false;
 
     import("leaflet").then((L) => {
       if (cancelled) return;
-      delete L.Icon.Default.prototype._getIconUrl;
-      L.Icon.Default.mergeOptions({
-        iconRetinaUrl:
-          "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-        iconUrl:
-          "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-        shadowUrl:
-          "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-      });
 
       if (!mapInstanceRef.current) {
         mapInstanceRef.current = L.map(mapContainerRef.current).setView(
@@ -183,7 +178,7 @@ export default function HomePage() {
           11
         );
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          attribution: "&copy; OpenStreetMap katkıcıları",
+          attribution: "&copy; OpenStreetMap",
         }).addTo(mapInstanceRef.current);
         markersLayerRef.current = L.layerGroup().addTo(mapInstanceRef.current);
       }
@@ -205,7 +200,12 @@ export default function HomePage() {
       }
 
       displayedList.forEach((p) => {
-        L.marker([p.lat, p.lon])
+        L.circleMarker([p.lat, p.lon], {
+          radius: 9,
+          color: "#1B3C53",
+          fillColor: "#0F766E",
+          fillOpacity: 0.95,
+        })
           .addTo(layer)
           .bindPopup(
             `<strong>${p.name}</strong><br>${p.address}<br><a href="tel:${p.phoneHref}">Ara: ${p.phoneDisplay}</a>`
@@ -224,7 +224,7 @@ export default function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, [loading, displayedList, userCoords]);
+  }, [mapReady, displayedList, userCoords]);
 
   const handleRequestLocation = () => {
     if (!navigator.geolocation) {
@@ -271,7 +271,6 @@ export default function HomePage() {
       .slice(0, 10);
   }, [enrichedList]);
 
-  // Grafik 2 Verisi: Zaman serisi snapshot
   const historyStats = useMemo(() => {
     if (Array.isArray(gecmisData) && gecmisData.length > 0) {
       return gecmisData;
@@ -305,308 +304,300 @@ export default function HomePage() {
           </div>
         )}
 
-        {loading ? (
-          <section className="control-panel" aria-label="Yükleniyor">
-            <p>Nöbetçi eczane verileri hazırlanıyor, lütfen bekleyin...</p>
-          </section>
-        ) : (
-          <>
-            <section className="control-panel" aria-labelledby="kontrol-baslik">
-              <h2 id="kontrol-baslik">1. Size En Yakın Eczaneyi Bulun</h2>
-              <div className="action-row">
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={handleRequestLocation}
-                >
-                  📍 Konumumu Kullan (En Yakın 3 Eczane)
-                </button>
+        <section className="control-panel" aria-labelledby="kontrol-baslik">
+          <h2 id="kontrol-baslik">1. Size En Yakın Eczaneyi Bulun</h2>
+          <div className="action-row">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleRequestLocation}
+            >
+              📍 Konumumu Kullan (En Yakın 3 Eczane)
+            </button>
 
-                <div className="select-group">
-                  <label htmlFor="district-select">veya İlçe Seçin:</label>
-                  <select
-                    id="district-select"
-                    value={selectedDistrict}
-                    onChange={(e) => setSelectedDistrict(e.target.value)}
-                  >
-                    <option value="ALL">Tüm İlçeler</option>
-                    {districts.map((dist) => (
-                      <option key={dist} value={dist}>
-                        {dist}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+            <div className="select-group">
+              <label htmlFor="district-select">veya İlçe Seçin:</label>
+              <select
+                id="district-select"
+                value={selectedDistrict}
+                onChange={(e) => setSelectedDistrict(e.target.value)}
+              >
+                <option value="ALL">Tüm İlçeler</option>
+                {districts.map((dist) => (
+                  <option key={dist} value={dist}>
+                    {dist}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    setUserCoords(null);
-                    setSelectedDistrict("ALL");
-                    setLocationMsg(
-                      "Filtreler sıfırlandı. Konum izni verebilir veya ilçe seçebilirsiniz."
-                    );
-                  }}
-                >
-                  Sıfırla
-                </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setUserCoords(null);
+                setSelectedDistrict("ALL");
+                setLocationMsg(
+                  "Filtreler sıfırlandı. Konum izni verebilir veya ilçe seçebilirsiniz."
+                );
+              }}
+            >
+              Sıfırla
+            </button>
+          </div>
+          <p className="helper-text" aria-live="polite">
+            {locationMsg}
+          </p>
+        </section>
+
+        <section className="kpi-grid" aria-label="Özet Bilgiler">
+          <article className="kpi-card">
+            <span className="kpi-label">Toplam Nöbetçi Eczane</span>
+            <strong className="kpi-value">{enrichedList.length}</strong>
+          </article>
+          <article className="kpi-card">
+            <span className="kpi-label">Gösterilen Sonuç</span>
+            <strong className="kpi-value">{displayedList.length}</strong>
+          </article>
+          <article className="kpi-card">
+            <span className="kpi-label">En Yakın Mesafe</span>
+            <strong className="kpi-value">
+              {displayedList.length > 0 && displayedList[0].distance !== null
+                ? `${displayedList[0].distance.toFixed(1)} km`
+                : "Konum bekleniyor"}
+            </strong>
+          </article>
+        </section>
+
+        <section className="split-view" aria-label="Eczane Listesi ve Harita">
+          <div>
+            <h2>
+              {userCoords && selectedDistrict === "ALL"
+                ? "Size En Yakın 3 Nöbetçi Eczane"
+                : selectedDistrict !== "ALL"
+                ? `${selectedDistrict} Nöbetçi Eczaneleri`
+                : "Tüm Nöbetçi Eczaneler"}
+            </h2>
+
+            {displayedList.length === 0 ? (
+              <div className="empty-box">
+                Seçtiğiniz ilçede nöbetçi eczane bulunamadı. Lütfen başka bir ilçe seçin veya sıfırlayın.
               </div>
-              <p className="helper-text" aria-live="polite">
-                {locationMsg}
-              </p>
-            </section>
-
-            <section className="kpi-grid" aria-label="Özet Bilgiler">
-              <article className="kpi-card">
-                <span className="kpi-label">Toplam Nöbetçi Eczane</span>
-                <strong className="kpi-value">{enrichedList.length}</strong>
-              </article>
-              <article className="kpi-card">
-                <span className="kpi-label">Gösterilen Sonuç</span>
-                <strong className="kpi-value">{displayedList.length}</strong>
-              </article>
-              <article className="kpi-card">
-                <span className="kpi-label">En Yakın Mesafe</span>
-                <strong className="kpi-value">
-                  {displayedList.length > 0 && displayedList[0].distance !== null
-                    ? `${displayedList[0].distance.toFixed(1)} km`
-                    : "Konum bekleniyor"}
-                </strong>
-              </article>
-            </section>
-
-            {/* 3. Eşzamanlı Liste + Harita */}
-            <section className="split-view" aria-label="Eczane Listesi ve Harita">
-              <div>
-                <h2>
-                  {userCoords && selectedDistrict === "ALL"
-                    ? "Size En Yakın 3 Nöbetçi Eczane"
-                    : selectedDistrict !== "ALL"
-                    ? `${selectedDistrict} Nöbetçi Eczaneleri`
-                    : "Tüm Nöbetçi Eczaneler"}
-                </h2>
-
-                {displayedList.length === 0 ? (
-                  <div className="empty-box">
-                    Seçtiğiniz ilçede nöbetçi eczane bulunamadı. Lütfen başka bir ilçe seçin veya sıfırlayın.
-                  </div>
-                ) : (
-                  <div className="cards-stack">
-                    {displayedList.map((p, idx) => (
-                      <article
-                        key={p.id}
-                        className={`pharmacy-card ${
-                          userCoords && idx < 3 ? "nearest-highlight" : ""
-                        }`}
-                        onClick={() => handleFocusMap(p)}
-                        tabIndex={0}
-                      >
-                        <div className="badge-row">
-                          <span className="badge">📍 {p.district}</span>
-                          {p.distance !== null && (
-                            <span className="badge distance">
-                              📏 {p.distance.toFixed(1)} km uzaklıkta
-                            </span>
-                          )}
-                        </div>
-                        <h3>{p.name}</h3>
-                        <p>{p.address}</p>
-                        <a
-                          className="btn btn-call"
-                          href={`tel:${p.phoneHref}`}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          📞 Hemen Ara: {p.phoneDisplay}
-                        </a>
-                      </article>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <h2>Harita Görünümü</h2>
-                <div
-                  ref={mapContainerRef}
-                  className="map-box"
-                  role="region"
-                  aria-label="Nöbetçi eczaneler haritası"
-                />
-              </div>
-            </section>
-
-            <section className="charts-section" aria-label="İstatistiksel Grafikler">
-              <article className="chart-card">
-                <div className="chart-header">
-                  <h2>İlçelere Göre Nöbetçi Eczane Sayısı</h2>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    aria-expanded={showTable1}
-                    onClick={() => setShowTable1(!showTable1)}
+            ) : (
+              <div className="cards-stack">
+                {displayedList.map((p, idx) => (
+                  <article
+                    key={p.id}
+                    className={`pharmacy-card ${
+                      userCoords && idx < 3 ? "nearest-highlight" : ""
+                    }`}
+                    onClick={() => handleFocusMap(p)}
+                    tabIndex={0}
                   >
-                    {showTable1 ? "Tabloyu Gizle" : "Veriyi Tablo Olarak Gör"}
-                  </button>
-                </div>
-                <p className="chart-summary">
-                  {districtStats.length > 0
-                    ? `Özet: Bugün en fazla nöbetçi eczane ${districtStats[0][0]} ilçesinde (${districtStats[0][1]} eczane) hizmet vermektedir.`
-                    : "Özet: İlçe verisi hesaplanıyor."}
-                </p>
-                <div className="canvas-wrapper">
-                  <Bar
-                    data={{
-                      labels: districtStats.map((d) => d[0]),
-                      datasets: [
-                        {
-                          label: "Nöbetçi Eczane",
-                          data: districtStats.map((d) => d[1]),
-                          backgroundColor: "#1B3C53",
-                        },
-                      ],
-                    }}
-                    options={{
-                      responsive: true,
-                      maintainAspectRatio: false,
-                      plugins: { legend: { display: false } },
-                    }}
-                  />
-                </div>
-                {showTable1 && (
-                  <div className="table-wrap">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>İlçe</th>
-                          <th>Nöbetçi Sayısı</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {districtStats.map(([dist, count]) => (
-                          <tr key={dist}>
-                            <td>{dist}</td>
-                            <td>{count}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </article>
-
-              <article className="chart-card">
-                <div className="chart-header">
-                  <h2>Günlük Toplam Nöbetçi Sayısı (Zaman Serisi)</h2>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    aria-expanded={showTable2}
-                    onClick={() => setShowTable2(!showTable2)}
-                  >
-                    {showTable2 ? "Tabloyu Gizle" : "Veriyi Tablo Olarak Gör"}
-                  </button>
-                </div>
-                <p className="chart-summary">
-                  Özet: İzmir genelinde günlük toplam {enrichedList.length} nöbetçi eczane kaydı takip edilmektedir.
-                </p>
-                <div className="canvas-wrapper">
-                  <Line
-                    data={{
-                      labels: historyStats.map((h) => h.tarih),
-                      datasets: [
-                        {
-                          label: "Günlük Toplam",
-                          data: historyStats.map((h) => h.sayi),
-                          borderColor: "#0F766E",
-                          backgroundColor: "#0F766E",
-                          tension: 0.2,
-                        },
-                      ],
-                    }}
-                    options={{
-                      responsive: true,
-                      maintainAspectRatio: false,
-                      plugins: { legend: { display: false } },
-                    }}
-                  />
-                </div>
-                {showTable2 && (
-                  <div className="table-wrap">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Tarih</th>
-                          <th>Toplam Eczane</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {historyStats.map((h) => (
-                          <tr key={h.tarih}>
-                            <td>{h.tarih}</td>
-                            <td>{h.sayi}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </article>
-            </section>
-
-            {/* 5. Sıralanabilir Detay Tablosu */}
-            <section className="detail-section" aria-labelledby="tablo-baslik">
-              <div className="chart-header">
-                <h2 id="tablo-baslik">Tüm Nöbetçi Eczaneler Detay Tablosu</h2>
-                <div className="select-group">
-                  <label htmlFor="sort-select">Sırala:</label>
-                  <select
-                    id="sort-select"
-                    value={sortMode}
-                    onChange={(e) => setSortMode(e.target.value)}
-                  >
-                    <option value="distance">Mesafeye Göre (En Yakın)</option>
-                    <option value="name">Eczane Adına Göre (A-Z)</option>
-                    <option value="district">İlçeye Göre (A-Z)</option>
-                  </select>
-                </div>
+                    <div className="badge-row">
+                      <span className="badge">📍 {p.district}</span>
+                      {p.distance !== null && (
+                        <span className="badge distance">
+                          📏 {p.distance.toFixed(1)} km uzaklıkta
+                        </span>
+                      )}
+                    </div>
+                    <h3>{p.name}</h3>
+                    <p>{p.address}</p>
+                    <a
+                      className="btn btn-call"
+                      href={`tel:${p.phoneHref}`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      📞 Hemen Ara: {p.phoneDisplay}
+                    </a>
+                  </article>
+                ))}
               </div>
+            )}
+          </div>
 
+          <div>
+            <h2>Harita Görünümü</h2>
+            <div
+              ref={mapContainerRef}
+              className="map-box"
+              role="region"
+              aria-label="Nöbetçi eczaneler haritası"
+            />
+          </div>
+        </section>
+
+        <section className="charts-section" aria-label="İstatistiksel Grafikler">
+          <article className="chart-card">
+            <div className="chart-header">
+              <h2>İlçelere Göre Nöbetçi Eczane Sayısı</h2>
+              <button
+                type="button"
+                className="btn btn-outline"
+                aria-expanded={showTable1}
+                onClick={() => setShowTable1(!showTable1)}
+              >
+                {showTable1 ? "Tabloyu Gizle" : "Veriyi Tablo Olarak Gör"}
+              </button>
+            </div>
+            <p className="chart-summary">
+              {districtStats.length > 0
+                ? `Özet: Bugün en fazla nöbetçi eczane ${districtStats[0][0]} ilçesinde (${districtStats[0][1]} eczane) hizmet vermektedir.`
+                : "Özet: İlçe verisi hesaplanıyor."}
+            </p>
+            <div className="canvas-wrapper">
+              <Bar
+                data={{
+                  labels: districtStats.map((d) => d[0]),
+                  datasets: [
+                    {
+                      label: "Nöbetçi Eczane",
+                      data: districtStats.map((d) => d[1]),
+                      backgroundColor: "#1B3C53",
+                    },
+                  ],
+                }}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  animation: false,
+                  plugins: { legend: { display: false } },
+                }}
+              />
+            </div>
+            {showTable1 && (
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>Eczane Adı</th>
                       <th>İlçe</th>
-                      <th>Adres</th>
-                      <th>Mesafe</th>
-                      <th>İşlem</th>
+                      <th>Nöbetçi Sayısı</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {sortedTableList.map((p) => (
-                      <tr key={p.id}>
-                        <td>
-                          <strong>{p.name}</strong>
-                        </td>
-                        <td>{p.district}</td>
-                        <td>{p.address}</td>
-                        <td>
-                          {p.distance !== null ? `${p.distance.toFixed(1)} km` : "-"}
-                        </td>
-                        <td>
-                          <a className="btn btn-outline" href={`tel:${p.phoneHref}`}>
-                            📞 Ara
-                          </a>
-                        </td>
+                    {districtStats.map(([dist, count]) => (
+                      <tr key={dist}>
+                        <td>{dist}</td>
+                        <td>{count}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            </section>
-          </>
-        )}
+            )}
+          </article>
+
+          <article className="chart-card">
+            <div className="chart-header">
+              <h2>Günlük Toplam Nöbetçi Sayısı (Zaman Serisi)</h2>
+              <button
+                type="button"
+                className="btn btn-outline"
+                aria-expanded={showTable2}
+                onClick={() => setShowTable2(!showTable2)}
+              >
+                {showTable2 ? "Tabloyu Gizle" : "Veriyi Tablo Olarak Gör"}
+              </button>
+            </div>
+            <p className="chart-summary">
+              Özet: İzmir genelinde günlük toplam {enrichedList.length} nöbetçi eczane kaydı takip edilmektedir.
+            </p>
+            <div className="canvas-wrapper">
+              <Line
+                data={{
+                  labels: historyStats.map((h) => h.tarih),
+                  datasets: [
+                    {
+                      label: "Günlük Toplam",
+                      data: historyStats.map((h) => h.sayi),
+                      borderColor: "#0F766E",
+                      backgroundColor: "#0F766E",
+                      tension: 0.2,
+                    },
+                  ],
+                }}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  animation: false,
+                  plugins: { legend: { display: false } },
+                }}
+              />
+            </div>
+            {showTable2 && (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Tarih</th>
+                      <th>Toplam Eczane</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {historyStats.map((h) => (
+                      <tr key={h.tarih}>
+                        <td>{h.tarih}</td>
+                        <td>{h.sayi}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </article>
+        </section>
+
+        <section className="detail-section" aria-labelledby="tablo-baslik">
+          <div className="chart-header">
+            <h2 id="tablo-baslik">Tüm Nöbetçi Eczaneler Detay Tablosu</h2>
+            <div className="select-group">
+              <label htmlFor="sort-select">Sırala:</label>
+              <select
+                id="sort-select"
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value)}
+              >
+                <option value="distance">Mesafeye Göre (En Yakın)</option>
+                <option value="name">Eczane Adına Göre (A-Z)</option>
+                <option value="district">İlçeye Göre (A-Z)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Eczane Adı</th>
+                  <th>İlçe</th>
+                  <th>Adres</th>
+                  <th>Mesafe</th>
+                  <th>İşlem</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedTableList.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <strong>{p.name}</strong>
+                    </td>
+                    <td>{p.district}</td>
+                    <td>{p.address}</td>
+                    <td>
+                      {p.distance !== null ? `${p.distance.toFixed(1)} km` : "-"}
+                    </td>
+                    <td>
+                      <a className="btn btn-outline" href={`tel:${p.phoneHref}`}>
+                        📞 Ara
+                      </a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </main>
 
       <footer className="site-footer">
