@@ -142,10 +142,6 @@ h2 {
   background-color: #115E59;
 }
 
-.btn-primary:hover {
-  background-color: var(--slate);
-}
-
 .btn-secondary {
   background-color: #E2E8F0;
   color: var(--navy-mid);
