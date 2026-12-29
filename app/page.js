@@ -39,9 +39,9 @@ function calculateHaversine(lat1, lon1, lat2, lon2) {
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
+    Math.cos((lat2 * Math.PI) / 180) *
+    Math.sin(dLon / 2) *
+    Math.sin(dLon / 2);
   return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
@@ -213,7 +213,9 @@ export default function HomePage() {
         bounds.push([p.lat, p.lon]);
       });
 
-      if (bounds.length > 0) {
+      if (userCoords) {
+        mapInstanceRef.current.setView([38.4237, 27.1428], 11, { animate: false });
+      } else if (bounds.length > 0) {
         mapInstanceRef.current.fitBounds(bounds, {
           padding: [40, 40],
           maxZoom: 14,
@@ -256,7 +258,7 @@ export default function HomePage() {
   };
 
   const handleFocusMap = (p) => {
-    if (mapInstanceRef.current) {
+    if (mapInstanceRef.current && !userCoords) {
       mapInstanceRef.current.setView([p.lat, p.lon], 15);
     }
   };
@@ -380,8 +382,8 @@ export default function HomePage() {
               {userCoords && selectedDistrict === "ALL"
                 ? "Size En Yakın 3 Nöbetçi Eczane"
                 : selectedDistrict !== "ALL"
-                ? `${selectedDistrict} Nöbetçi Eczaneleri`
-                : "Tüm Nöbetçi Eczaneler"}
+                  ? `${selectedDistrict} Nöbetçi Eczaneleri`
+                  : "Tüm Nöbetçi Eczaneler"}
             </h2>
 
             {displayedList.length === 0 ? (
@@ -393,9 +395,8 @@ export default function HomePage() {
                 {displayedList.map((p, idx) => (
                   <article
                     key={p.id}
-                    className={`pharmacy-card ${
-                      userCoords && idx < 3 ? "nearest-highlight" : ""
-                    }`}
+                    className={`pharmacy-card ${userCoords && idx < 3 ? "nearest-highlight" : ""
+                      }`}
                     onClick={() => handleFocusMap(p)}
                     tabIndex={0}
                   >
